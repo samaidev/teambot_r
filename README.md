@@ -3,7 +3,7 @@
 团队协作型 AI 助手 —— 桌面端执行型 AI · 多平台支持 · Web 管理后台
 
 [![Download](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-%E6%9C%80%E6%96%B0%E7%89%88-blue)](https://github.com/samaidev/teambot_r/releases/latest)
-[![PyPI](https://img.shields.io/pypi/v/samai-teambot)](https://pypi.org/project/samai-teambot/)
+[![PyPI](https://img.shields.io/pypi/v/teambot-ai)](https://pypi.org/project/teambot-ai/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-green)](#-下载)
 
 ---
@@ -36,7 +36,7 @@ TeamBot is a local desktop AI assistant for Windows / macOS / Linux. This is the
 ### 方式二：pip
 
 ```bash
-pip install samai-teambot
+pip install teambot-ai
 ```
 
 安装后运行：
@@ -82,10 +82,9 @@ export TEAMBOT_OLLAMA_MODEL="llama3"
 
 | 平台 | 文件 |
 |------|------|
-| Windows x86_64 | `teambot.exe` |
-| Linux x86_64 | `teambot-linux-amd64` |
-| macOS Intel | `teambot-darwin-amd64` |
-| macOS Apple Silicon | `teambot-darwin-arm64` |
+| Windows x86_64 | `teambot-windows-amd64.exe`（独立版）· 安装版 [teambot-setup.exe](https://teambot.samai.cc/downloads/teambot-setup.exe) |
+| Linux x86_64 | `teambot`（引导脚本） |
+| macOS | `teambot`（引导脚本） |
 
 <!-- SAMAI-CI-RELEASES-START -->
 <!-- SAMAI-CI-RELEASES-END -->
@@ -93,7 +92,7 @@ export TEAMBOT_OLLAMA_MODEL="llama3"
 ## 链接 / Links
 
 - **官网 Website**: [teambot.samai.cc](https://teambot.samai.cc)
-- **PyPI**: [samai-teambot](https://pypi.org/project/samai-teambot/)
+- **PyPI**: [teambot-ai](https://pypi.org/project/teambot-ai/)
 
 ## 许可证 / License
 
