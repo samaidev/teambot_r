@@ -87,6 +87,9 @@ export TEAMBOT_OLLAMA_MODEL="llama3"
 | macOS | `teambot`（引导脚本） |
 
 <!-- SAMAI-CI-RELEASES-START -->
+## 📜 All Versions
+- [](https://github.com/samaidev/teambot_r/releases/tag/v1.56.210) (2026-12-07)
+- [](https://github.com/samaidev/teambot_r/releases/tag/v1.56.208) (2026-12-06)
 <!-- SAMAI-CI-RELEASES-END -->
 
 ## 链接 / Links
