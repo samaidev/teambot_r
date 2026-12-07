@@ -130,18 +130,20 @@ jobs:
               pass
           api.upload_folder(repo_id=repo, repo_type='dataset', folder_path=dist,
                             commit_message='mirror latest-only (CI)')
-          files = []
-          for fi in api.get_model_files(repo, revision='master', recursive=True):
-              p = fi.get('Path') or fi.get('Name') or fi.get('path')
-              if p:
-                  files.append(p)
-          old = [f for f in files if f.endswith('.exe') and f != fname]
-          if old:
-              try:
+          try:
+              files = []
+              for fi in api.get_dataset_files(repo_id=repo, revision='master'):
+                  p = fi.get('Path') or fi.get('Name') or fi.get('path')
+                  if p:
+                      files.append(p)
+              old = [f for f in files if f.endswith('.exe') and f != fname]
+              if old:
                   api.delete_files(repo_id=repo, repo_type='dataset', file_paths=old,
                                    commit_message='latest-only cleanup (CI)')
                   print('已清理旧版:', old)
-              except Exception as e:
-                  print('::warning::旧版清理失败:', e)
+              else:
+                  print('无旧版可清理')
+          except Exception as e:
+              print('::warning::旧版清理跳过:', e)
           print('ModelScope dataset 同步完成:', repo)
           PY
