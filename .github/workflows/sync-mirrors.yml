@@ -1,0 +1,147 @@
+name: sync-release-mirrors
+
+# TeamBot 镜像同步: Release 发布后自动——
+#   1) 取最新 Release 的 teambot-setup-*.exe, 重算 manifest.txt 提交回 main
+#   2) HuggingFace dataset 镜像 (mojoz/teambot_r): 删仓重建, 历史永远只有最新一版
+#   3) ModelScope dataset 镜像 (luoyunlan168/teambot_r): 同步上传 + 清理旧版 exe
+# 凭证统一走仓库 Secrets: HF_TOKEN / MS_TOKEN (2026-12-07 统一账号 key)。
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-mirrors
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve release assets (仅安装包)
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.release.tag_name || '' }}"
+          if [ -n "$TAG" ]; then
+            gh api "repos/${{ github.repository }}/releases/tags/$TAG" > rel.json
+          else
+            gh api "repos/${{ github.repository }}/releases?per_page=100" \
+              --jq '[.[] | select(any(.assets[]; .name | test("^teambot-setup-.*\\.exe$")))][0]' > rel.json
+          fi
+          if [ ! -s rel.json ] || [ "$(jq -r '.message // empty' rel.json)" = "Not Found" ]; then
+            echo "::notice::没有找到包含 teambot-setup-*.exe 的发布, 跳过镜像同步"
+            exit 0
+          fi
+          URL="$(jq -r '[.assets[] | select(.name | test("^teambot-setup-.*\\.exe$")) | .browser_download_url][0]' rel.json)"
+          if [ -z "$URL" ] || [ "$URL" = "null" ]; then
+            echo "::notice::发布中未找到安装包资产, 跳过镜像同步"
+            exit 0
+          fi
+          FNAME="${URL##*/}"
+          VER="${FNAME#teambot-setup-}"; VER="${VER%.exe}"
+          curl -fsSL --retry 3 -o "$FNAME" "$URL"
+          echo "ver=$VER"  >> "$GITHUB_OUTPUT"
+          echo "fname=$FNAME" >> "$GITHUB_OUTPUT"
+
+      - name: Regenerate manifest & commit to main
+        env:
+          VER: ${{ steps.rel.outputs.ver }}
+          FNAME: ${{ steps.rel.outputs.fname }}
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git reset --hard FETCH_HEAD
+          SHA=$(sha256sum "$FNAME" | awk '{print $1}')
+          printf 'v%s\n%s\n%s\n%s\n' "$VER" "$FNAME" "$(stat -c%s "$FNAME")" "$SHA" > manifest.txt
+          cat manifest.txt
+          git add manifest.txt
+          if git diff --cached --quiet; then
+            echo "manifest 无变化, 跳过提交"
+          else
+            git commit -m "chore: sync manifest to v${VER} (CI)"
+            git push origin HEAD:main
+          fi
+
+      - name: Sync to HuggingFace (mojoz/teambot_r, latest-only)
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          FNAME: ${{ steps.rel.outputs.fname }}
+        run: |
+          set -euo pipefail
+          tok="${HF_TOKEN:-}"
+          if [ -z "$tok" ]; then echo "::warning::HF_TOKEN not set, skip HF"; exit 0; fi
+          pip install -q "huggingface_hub>=0.30"
+          python3 - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ['HF_TOKEN'])
+          repo, fname = 'mojoz/teambot_r', os.environ['FNAME']
+          try:
+              api.delete_repo(repo_id=repo, repo_type='dataset')
+          except Exception:
+              pass
+          api.create_repo(repo_id=repo, repo_type='dataset', private=False, exist_ok=True)
+          api.upload_file(path_or_fileobj=fname, path_in_repo=fname, repo_id=repo,
+                          repo_type='dataset', commit_message=f'mirror {fname} (latest-only)')
+          api.upload_file(path_or_fileobj='manifest.txt', path_in_repo='manifest.txt', repo_id=repo,
+                          repo_type='dataset', commit_message='mirror manifest (latest-only)')
+          readme = ('# TeamBot 安装包镜像（仅保留最新版本）\n\n'
+                    '- 源仓库: https://github.com/samaidev/teambot_r\n'
+                    '- `manifest.txt` 记录版本/文件名/字节数/SHA-256\n')
+          api.upload_file(path_or_fileobj=readme.encode(), path_in_repo='README.md', repo_id=repo,
+                          repo_type='dataset', commit_message='mirror readme (latest-only)')
+          print('HuggingFace dataset 同步完成:', repo)
+          PY
+
+      - name: Sync to ModelScope (luoyunlan168/teambot_r, latest-only)
+        env:
+          MS_TOKEN: ${{ secrets.MS_TOKEN }}
+          FNAME: ${{ steps.rel.outputs.fname }}
+        run: |
+          set -euo pipefail
+          tok="${MS_TOKEN:-}"
+          if [ -z "$tok" ]; then echo "::warning::MS_TOKEN not set, skip MS"; exit 0; fi
+          pip install -q modelscope
+          python3 - <<'PY'
+          import os, shutil
+          from modelscope.hub.api import HubApi
+          api = HubApi()
+          api.login(os.environ['MS_TOKEN'])
+          repo, dist, fname = 'luoyunlan168/teambot_r', 'ms_dist', os.environ['FNAME']
+          shutil.rmtree(dist, ignore_errors=True); os.makedirs(dist)
+          shutil.copy(fname, dist)
+          shutil.copy('manifest.txt', dist)
+          try:
+              api.create_repo(repo_id=repo, repo_type='dataset', license='apache-2.0',
+                              chinese_name='TeamBot 安装包镜像', exist_ok=True)
+          except Exception:
+              pass
+          api.upload_folder(repo_id=repo, repo_type='dataset', folder_path=dist,
+                            commit_message='mirror latest-only (CI)')
+          files = []
+          for fi in api.get_model_files(repo, revision='master', recursive=True):
+              p = fi.get('Path') or fi.get('Name') or fi.get('path')
+              if p:
+                  files.append(p)
+          old = [f for f in files if f.endswith('.exe') and f != fname]
+          if old:
+              try:
+                  api.delete_files(repo_id=repo, repo_type='dataset', file_paths=old,
+                                   commit_message='latest-only cleanup (CI)')
+                  print('已清理旧版:', old)
+              except Exception as e:
+                  print('::warning::旧版清理失败:', e)
+          print('ModelScope dataset 同步完成:', repo)
+          PY
