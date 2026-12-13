@@ -88,6 +88,7 @@ export TEAMBOT_OLLAMA_MODEL="llama3"
 
 <!-- SAMAI-CI-RELEASES-START -->
 ## 📜 All Versions
+- [](https://github.com/samaidev/teambot_r/releases/tag/v1.56.237) (2026-12-13)
 - [](https://github.com/samaidev/teambot_r/releases/tag/v1.56.236) (2026-12-13)
 - [](https://github.com/samaidev/teambot_r/releases/tag/v1.56.233) (2026-12-10)
 - [](https://github.com/samaidev/teambot_r/releases/tag/v1.56.232) (2026-12-08)
